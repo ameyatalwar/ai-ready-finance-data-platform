@@ -1,43 +1,6 @@
-import yaml
 import duckdb
-from src.config import METRICS_PATH,DB_PATH
-
-conn = duckdb.connect(DB_PATH)
-
-with open(METRICS_PATH, "r") as file:
-    metric_catalog = yaml.safe_load(file)
-
-payroll_variance = metric_catalog["metrics"]["payroll_variance"]
-
-print("Metrics:", payroll_variance["display_name"])
-print("Description: " , payroll_variance["description"])
-print("Formula: ",payroll_variance["formula"])
-print("Source table : ",payroll_variance["source"]["table"])
-print("Source column : ",payroll_variance["source"]["column"])
-print("Grain: ",payroll_variance["grain"])
-print("Unit: ",payroll_variance["unit"])
-print("Positive interpretation: ",payroll_variance["interpretation"]["positive"])
-print("Across time aggregation: ",payroll_variance["aggregation"]["across_time"])
-
-def get_metric(metric_name):
-    metric =  metric_catalog["metrics"].get(metric_name)
-    if metric is None:
-        raise ValueError(f"Metric '{metric_name}' is not defined in the semantic catalog.")
-    return metric
-
-metric = get_metric("payroll_variance")
-print("Metric: ",metric)
-
-metric = get_metric("actual_payroll")
-
-metric = get_metric("planned_payroll")
-
-metric = get_metric("actual_headcount")
-
-
-metric = get_metric("planned_headcount")
-
-metric = get_metric("headcount_variance")
+from src.config import DB_PATH
+from src.semantic.metric_catalog import load_metric_catalog
 
 def validate_metric(metric_name,metric_definition):
     required_fields = ['display_name',
@@ -112,18 +75,21 @@ def validate_unit(metric_name,metric_definition):
     if metric_unit not in allowed_units:
         raise ValueError(f"Metric '{metric_name}' has undefined unit '{metric_unit}'")
 
+def main():
+    metric_catalog = load_metric_catalog()
+    all_metrics = metric_catalog["metrics"]
 
-all_metrics = metric_catalog["metrics"]
+    with duckdb.connect(DB_PATH, read_only = True) as conn:
+        for metric_name,metric_definition in all_metrics.items():
+            validate_metric(metric_name,metric_definition)
+            validate_input_metrics(metric_name,metric_definition,all_metrics)
+            validate_source_table(metric_name,metric_definition,conn)
+            validate_source_column(metric_name,metric_definition,conn)
+            validate_source_grain(metric_name,metric_definition,conn)
+            validate_aggregation(metric_name,metric_definition)
+            validate_unit(metric_name,metric_definition)
 
-for metric_name,metric_definition in all_metrics.items():
-    validate_metric(metric_name,metric_definition)
-    validate_input_metrics(metric_name,metric_definition,all_metrics)
-    validate_source_table(metric_name,metric_definition,conn)
-    validate_source_column(metric_name,metric_definition,conn)
-    validate_source_grain(metric_name,metric_definition,conn)
-    validate_aggregation(metric_name,metric_definition)
-    validate_unit(metric_name,metric_definition)
+    print("All metric definitions passed semantic validation.")
 
-print("All metric definitions passed semantic validation.")
-
-conn.close()
+if __name__ == "__main__":
+    main()

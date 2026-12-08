@@ -15,3 +15,5 @@ __pycache__/
 src/ingestion/ingest_raw_v1.py
 src/orchestration/run_pipeline_v1.py
 src/profiling/profile_raw_v1.py
+src/semantic/load_metrics_v1.py
+src/observability/record_run_summary.py
